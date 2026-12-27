@@ -23,12 +23,13 @@ jobs:
             meson ninja-build pkg-config cmake \
             glslang-tools spirv-tools \
             libdrm-dev zlib1g-dev libelf-dev flex bison
-          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.asc >/dev/null
-          sudo add-apt-repository -y "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-21 main"
-          sudo apt-get update
+          wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh
+          chmod +x /tmp/llvm.sh
+          sudo /tmp/llvm.sh 21
           sudo apt-get install -y --no-install-recommends \
-            clang-21 lld-21 llvm-21 llvm-21-dev libclang-21-dev libclc-21-dev libllvmspirvlib-21-dev
-          echo "PATH=/usr/lib/llvm-21/bin:$PATH" >> "$GITHUB_ENV"
+            llvm-21-dev libclang-21-dev libclc-21-dev
+          sudo apt-get install -y --no-install-recommends libllvmspirvlib-21-dev || true
+          echo "/usr/lib/llvm-21/bin" >> "$GITHUB_PATH"
           echo "LIBCLANG_PATH=/usr/lib/llvm-21/lib" >> "$GITHUB_ENV"
           /usr/lib/llvm-21/bin/clang --version
           /usr/lib/llvm-21/bin/llvm-config --version
