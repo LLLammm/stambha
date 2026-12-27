@@ -14,23 +14,37 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install build dependencies (LLVM 21, glslangValidator, meson, ninja)
+      - name: Install build dependencies (LLVM 21, LLVMSPIRVLib, glslangValidator, meson, ninja)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             ca-certificates curl wget gnupg lsb-release software-properties-common \
             git python3 python3-pip python3-venv python3-mako python3-yaml \
             meson ninja-build pkg-config cmake \
-            glslang-tools spirv-tools \
+            glslang-tools spirv-tools libspirv-tools-dev \
             libdrm-dev zlib1g-dev libelf-dev flex bison
           wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh
           chmod +x /tmp/llvm.sh
           sudo /tmp/llvm.sh 21
           sudo apt-get install -y --no-install-recommends \
             llvm-21-dev libclang-21-dev libclc-21-dev
-          sudo apt-get install -y --no-install-recommends libllvmspirvlib-21-dev || true
+          if ! sudo apt-get install -y --no-install-recommends libllvmspirvlib-21-dev; then
+            echo "Building KhronosGroup/SPIRV-LLVM-Translator (llvm_release_210) for LLVMSPIRVLib..."
+            git clone --depth 1 -b llvm_release_210 https://github.com/KhronosGroup/SPIRV-LLVM-Translator.git /tmp/spirv-llvm
+            cmake -S /tmp/spirv-llvm -B /tmp/spirv-llvm-build -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DLLVM_DIR=/usr/lib/llvm-21/lib/cmake/llvm \
+              -DCMAKE_INSTALL_PREFIX=/usr/local \
+              -DBUILD_SHARED_LIBS=ON \
+              -DLLVM_SPIRV_INCLUDE_TESTS=OFF
+            cmake --build /tmp/spirv-llvm-build -j"$(nproc)"
+            sudo cmake --install /tmp/spirv-llvm-build
+            sudo ldconfig
+          fi
           echo "/usr/lib/llvm-21/bin" >> "$GITHUB_PATH"
           echo "LIBCLANG_PATH=/usr/lib/llvm-21/lib" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=/usr/local/lib/pkgconfig:/usr/lib/x86_64-linux-gnu/pkgconfig" >> "$GITHUB_ENV"
+          pkg-config --modversion LLVMSPIRVLib
           /usr/lib/llvm-21/bin/clang --version
           /usr/lib/llvm-21/bin/llvm-config --version
           glslangValidator --version
@@ -51,7 +65,12 @@ jobs:
 
       - name: Fetch pinned GPU/Linux sources & build stela-deploy.efi
         run: |
-          cargo xtask boot build --release
+          cargo xtask boot build --release 2>&1 | tee /tmp/build.log
+          if grep -q "Vulkan driver intel is not built" /tmp/build.log; then
+            echo "ERROR: Intel ANV Vulkan driver was skipped!"
+            exit 1
+          fi
+          ls -lh target/boot/x86_64-unknown-uefi/release/stela-deploy.efi
 
       - name: Upload stela-deploy.efi artifact
         uses: actions/upload-artifact@v4
