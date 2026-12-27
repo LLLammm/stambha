@@ -1115,6 +1115,11 @@ pub const INTEL_WIFI: &[Recipe] = &[
         2226844,
         "7a4b428edf7dfc5ec1573bc1b8f98804b52e3a469aeec8187cae9aae66b583fd",
     ),
+    intel_wifi(
+        "intel/iwlwifi/iwlwifi-sc-a0-gf-a0-100.ucode",
+        1811584,
+        "2fce73d1d8401d0244251c36037de81f4a1d3f57cdccfeb939c4d2f63c11ae9b",
+    ),
 ];
 pub const MEDIATEK_WIFI: &[Recipe] = &[
     mediatek_wifi(
@@ -1913,8 +1918,11 @@ fn intel_wifi_images(device: u16) -> &'static [&'static str] {
             "iwlwifi-bz-b0-hr-b0-100.ucode",
             "iwlwifi-bz-b0-hr-b0.pnvm",
         ],
-        // Sc MACs.
-        0xe440 | 0xe340 | 0xd340 | 0x6e70 | 0xd240 => &["iwlwifi-sc-a0-fm-c0-c106.ucode"],
+        // Sc MACs (FM Wi-Fi 7 and GF AX211 with embedded TLV74 PNVM).
+        0xe440 | 0xe340 | 0xd340 | 0x6e70 | 0xd240 => &[
+            "iwlwifi-sc-a0-fm-c0-c106.ucode",
+            "iwlwifi-sc-a0-gf-a0-100.ucode",
+        ],
         _ => &[],
     }
 }

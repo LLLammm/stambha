@@ -563,7 +563,7 @@ pub fn post_alive_plan(profile: &Profile, sku: [u32; 3]) -> PostAlivePlan {
             pnvm_completion_required: false,
         };
     }
-    let external = profile.pnvm_request().is_some();
+    let external = profile.pnvm_request().is_some() || profile.embedded_pnvm();
     let pnvm = if sku[2] != 0 {
         PnvmSource::Bios {
             external_fallback: external,

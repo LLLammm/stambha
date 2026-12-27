@@ -3,7 +3,7 @@
 //! ALIVE-selected canonical PNVM/reduced-power resource acquisition, matching
 //! fw/pnvm.c and fw/uefi.c. Raw integrity never authenticates vendor data.
 use super::{
-    firmware::Family,
+    firmware::{Family, Firmware},
     identity::Profile,
     platform::{self, Observation, Observations, PnvmSource, Variable},
     pnvm,
@@ -91,17 +91,31 @@ fn unavailable(variable: Variable, observation: Observation) -> Result<bool, Err
 fn external<'a>(
     profile: &Profile,
     provider: &'a dyn resources::Provider,
-) -> Result<resources::Image<'a>, Error> {
-    let request = profile.pnvm_request().ok_or(Error::Binding)?;
-    let image = profile
-        .load(request.name, provider)
-        .map_err(|e| Error::Resource(Box::new(e)))?;
-    // A Provider implementation is allowed to be independently supplied;
-    // never trust a redirected diagnostic/other-board image as this request.
-    if !profile.binds(request.name, &image) {
-        return Err(Error::Binding);
+) -> Result<(resources::Image<'a>, &'a [u8]), Error> {
+    if let Some(request) = profile.pnvm_request() {
+        let image = profile
+            .load(request.name, provider)
+            .map_err(|e| Error::Resource(Box::new(e)))?;
+        // A Provider implementation is allowed to be independently supplied;
+        // never trust a redirected diagnostic/other-board image as this request.
+        if !profile.binds(request.name, &image) {
+            return Err(Error::Binding);
+        }
+        return Ok((image, image.bytes()));
     }
-    Ok(image)
+    if profile.embedded_pnvm() {
+        let request = profile.firmware_request();
+        let image = profile
+            .load(request.name, provider)
+            .map_err(|e| Error::Resource(Box::new(e)))?;
+        if !profile.binds(request.name, &image) {
+            return Err(Error::Binding);
+        }
+        let fw = Firmware::parse(image.bytes()).map_err(|_| Error::Binding)?;
+        let embedded = fw.embedded_pnvm().ok_or(Error::Binding)?;
+        return Ok((image, embedded));
+    }
+    Err(Error::Binding)
 }
 fn bios<'a>(
     variable: Variable,
@@ -140,26 +154,26 @@ pub(super) fn prepare<'a>(
     let (source, data) = match plan.pnvm {
         PnvmSource::None => (Source::NotRequired, None),
         PnvmSource::External => {
-            let image = external(profile, provider)?;
+            let (image, payload) = external(profile, provider)?;
             (
                 Source::External {
                     image,
                     bios_fallback: None,
                 },
-                Some(image.bytes()),
+                Some(payload),
             )
         }
         PnvmSource::Bios { external_fallback } => {
             let observation = observations.oem_pnvm;
             if unavailable(Variable::OemPnvm, observation)? {
                 if external_fallback {
-                    let image = external(profile, provider)?;
+                    let (image, payload) = external(profile, provider)?;
                     (
                         Source::External {
                             image,
                             bios_fallback: Some(observation),
                         },
-                        Some(image.bytes()),
+                        Some(payload),
                     )
                 } else {
                     (Source::Unavailable { observation }, None)

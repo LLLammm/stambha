@@ -203,12 +203,19 @@ impl<'a, Q: BootIo> UnifiedNvm<'a, Q> {
             NvmInformation => {
                 if let Some(response) = self.response(Request::GetInformation)? {
                     let information = Information::decode(&self.boot.firmware, &response.raw)?;
-                    let strap = self.mac_words(0x388, 0x38c)?;
+                    // Linux `cfg/{bz,sc}.c`: `.mac_addr_from_csr = 0x30`,
+                    // whereas older families (`22000`, `9000`, `ax210`) use `0x380`.
+                    let base = if self.boot.profile.family() >= crate::wifi::intel::firmware::Family::Bz {
+                        0x30
+                    } else {
+                        0x380
+                    };
+                    let strap = self.mac_words(base + 0x08, base + 0x0c)?;
                     let decoded = HardwareAddress::decode(strap[0], strap[1]);
                     let otp = if HardwareAddress::valid(decoded) {
                         None
                     } else {
-                        Some(self.mac_words(0x380, 0x384)?)
+                        Some(self.mac_words(base, base + 0x04)?)
                     };
                     let address = HardwareAddress::select(strap, otp)?;
                     self.receipt = Some(InitializedNvm {

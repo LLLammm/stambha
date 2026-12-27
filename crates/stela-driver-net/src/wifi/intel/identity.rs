@@ -342,6 +342,7 @@ fn images(
         (MAC_MA, STEP_B, RF_GF) => ("iwlwifi-ma-b0-gf-a0-89.ucode", Some(MA)),
         (MAC_BZ | MAC_BZ_W, STEP_B, RF_GF) => ("iwlwifi-bz-b0-gf-a0-100.ucode", Some(BZ_GF)),
         (MAC_BZ | MAC_BZ_W, STEP_B, RF_HR2) => ("iwlwifi-bz-b0-hr-b0-100.ucode", Some(BZ_HR)),
+        (MAC_SC, STEP_A, RF_GF) => ("iwlwifi-sc-a0-gf-a0-100.ucode", None),
         _ => return None,
     })
 }
@@ -482,9 +483,9 @@ impl Profile {
             RF_HR1 | RF_JF1 | RF_JF2 => {
                 matches!(mac, MAC_QU | MAC_QUZ | MAC_SO | MAC_SOF)
             }
-            // A Bz MAC also comes with AX211's radio. Sc's firmware for it
-            // has its PNVM inside the image alone, which nothing here reads.
-            RF_GF => family == Family::Ax210 || matches!(mac, MAC_BZ | MAC_BZ_W),
+            // A Bz or Sc MAC also comes with AX211's GF radio. Sc's image
+            // carries its PNVM inside TLV74 (`IWL_UCODE_TLV_PNVM`).
+            RF_GF => family == Family::Ax210 || matches!(mac, MAC_BZ | MAC_BZ_W | MAC_SC),
             RF_FM => family >= Family::Bz,
             _ => false,
         };
@@ -670,6 +671,11 @@ impl Profile {
     pub fn pnvm_request(&self) -> Option<Request> {
         self.pnvm.map(|name| self.request(name))
     }
+    /// True when the firmware image itself embeds the PNVM payload in TLV74
+    /// instead of referencing a standalone `.pnvm` file (Sc + GF).
+    pub fn embedded_pnvm(&self) -> bool {
+        self.family == Family::Sc && self.radio == Rf::Gf
+    }
     fn request(&self, name: &'static str) -> Request {
         let o = self.observed;
         Request {
@@ -771,7 +777,10 @@ pub const fn device_images(id: u16) -> &'static [&'static str] {
             Some((Family::Ax200, _)) => QU,
             Some((Family::Ax210, _)) => SO,
             Some((Family::Bz, _)) => BZ,
-            Some((Family::Sc, _)) => &["iwlwifi-sc-a0-fm-c0-c106.ucode"],
+            Some((Family::Sc, _)) => &[
+                "iwlwifi-sc-a0-fm-c0-c106.ucode",
+                "iwlwifi-sc-a0-gf-a0-100.ucode",
+            ],
             None => &[],
         },
     }
@@ -1192,10 +1201,12 @@ mod tests {
             bz(537_972_736, 0x0094, STEP_C),
             Err(IdentityError::UnsupportedStep(0x460))
         );
-        assert!(matches!(
-            Profile::select(integrated(0xe440, 0x480, RF_GF, 0x0094)),
-            Err(IdentityError::UnsupportedRadio(_))
-        ));
+        let sc_gf = Profile::select(integrated(0xe440, 0x480, RF_GF, 0x0094)).unwrap();
+        assert_eq!((sc_gf.family(), sc_gf.radio()), (Family::Sc, Rf::Gf));
+        assert_eq!(sc_gf.firmware_request().name, "iwlwifi-sc-a0-gf-a0-100.ucode");
+        assert!(sc_gf.pnvm_request().is_none());
+        assert!(sc_gf.embedded_pnvm());
+        assert_eq!(sc_gf.firmware_api(), 100);
     }
 
     #[test]

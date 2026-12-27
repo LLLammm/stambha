@@ -40,6 +40,7 @@ const PAGING: u32 = 32;
 const FW_VERSION: u32 = 36;
 const CMD_VERSIONS: u32 = 48;
 const CMD_BIOS_TABLES: u32 = 73;
+const PNVM: u32 = 74;
 const IML: u32 = 52;
 
 /// `IWL_DEVICE_FAMILY`, ordered as Linux compares it.
@@ -189,6 +190,15 @@ impl<'a> Firmware<'a> {
         &self.tlvs
     }
 
+    /// Exact borrowed embedded PNVM payload (TLV74, `IWL_UCODE_TLV_PNVM`).
+    /// Sc+GF images ship their PNVM inside the firmware image instead of as
+    /// a standalone `.pnvm` file.
+    pub fn embedded_pnvm(&self) -> Option<&'a [u8]> {
+        self.tlvs
+            .iter()
+            .find(|tlv| tlv.kind == PNVM)
+            .map(|tlv| tlv.data)
+    }
     /// Exact borrowed initial microcode loader bytes (TLV52). Presence does
     /// not authenticate the loader or prove ROM execution.
     pub fn iml(&self) -> Option<&'a [u8]> {

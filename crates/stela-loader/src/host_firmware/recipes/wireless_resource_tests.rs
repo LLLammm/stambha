@@ -296,7 +296,13 @@ fn a_wifi_network_requires_every_image_an_intel_device_can_select() {
                 "iwlwifi-bz-b0-hr-b0.pnvm",
             ][..],
         ),
-        (0xe440, &["iwlwifi-sc-a0-fm-c0-c106.ucode"][..]),
+        (
+            0xe440,
+            &[
+                "iwlwifi-sc-a0-fm-c0-c106.ucode",
+                "iwlwifi-sc-a0-gf-a0-100.ucode",
+            ][..],
+        ),
     ] {
         let mut inventory = Inventory::default();
         assert!(require_wifi(&mut inventory, 0x8086, device).unwrap());
